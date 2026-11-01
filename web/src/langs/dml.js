@@ -9,4 +9,4 @@ export function dmlToHTML(textoMarkdown) {
     return htmlResult;
 }
 
-window.markdownToHTML = markdownToHTML;
+window.dmlToHTML = dmlToHTML;

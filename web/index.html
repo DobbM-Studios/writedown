@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>WriteDown</title>
+    <meta name="writedown-api" content="https://worker.writedown.workers.dev">
     <link rel="stylesheet" href="./styles.css">
     <script src="../wasm/wasm_exec.js"></script>
     <script src="./src/wasm_loader.js"></script>
@@ -10,8 +11,10 @@
 <body>
     <div class="app">
         <header class="toolbar">
-            <h1>WriteDown - Editor</h1>
-            <div class="controls">
+            <button id="back-to-menu" class="back-button" type="button" hidden>← Documents</button>
+            <h1>WriteDown</h1>
+            <div id="editor-controls" class="controls" hidden>
+                <label for="language-select">Language</label>
                 <select id="language-select" name="language">
                     <option value="HTML" selected>HTML</option>
                     <option value="Markdown">Markdown</option>
@@ -21,10 +24,56 @@
             </div>
         </header>
 
-        <main class="editor-layout">
-            <textarea name="HTML code" id="code" aria-label="Code editor"></textarea>
-            <iframe id="htmlresult" title="Rendered output" sandbox>Your code will be displayed here</iframe>
+        <main id="menu-view" class="menu-view">
+            <div class="menu-heading">
+                <div>
+                    <h2>Your documents</h2>
+                    <p>Choose a document or start writing something new.</p>
+                </div>
+                <button id="new-document" type="button">New document</button>
+            </div>
+            <div id="document-list" class="document-list" aria-live="polite"></div>
+            <section class="cloud-section">
+                <div class="cloud-heading">
+                    <h2>Cloud documents</h2>
+                    <button id="refresh-cloud" class="secondary-button" type="button">Refresh</button>
+                </div>
+                <p id="cloud-summary" class="cloud-summary" role="status" aria-live="polite">
+                    Cloud storage is not configured.
+                </p>
+                <form id="cloud-auth-form" class="cloud-auth-form" hidden>
+                    <label for="cloud-email">Email</label>
+                    <input id="cloud-email" type="email" autocomplete="username" maxlength="254" required>
+                    <label for="cloud-password">Password</label>
+                    <input id="cloud-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
+                    <div class="cloud-auth-actions">
+                        <button id="cloud-login" class="secondary-button" type="button">Log in</button>
+                        <button id="cloud-register" type="button">Create account</button>
+                    </div>
+                </form>
+                <div id="cloud-account" class="cloud-account" hidden>
+                    <span id="cloud-account-email"></span>
+                    <button id="cloud-logout" class="secondary-button" type="button">Log out</button>
+                </div>
+                <div id="cloud-document-list" class="document-cards" aria-live="polite"></div>
+            </section>
         </main>
+
+        <main id="editor-view" class="editor-view" hidden>
+            <label class="title-control" for="document-title">
+                Document title
+                <input id="document-title" type="text" maxlength="120" autocomplete="off">
+            </label>
+            <div class="cloud-save-row">
+                <button id="save-to-cloud" class="secondary-button" type="button" disabled>Save to cloud</button>
+                <span id="cloud-quota" class="cloud-summary"></span>
+            </div>
+            <section class="editor-layout">
+                <textarea name="Document content" id="code" aria-label="Document content"></textarea>
+                <iframe id="htmlresult" title="Rendered output" sandbox>Your code will be displayed here</iframe>
+            </section>
+        </main>
+        <p id="app-status" class="app-status" role="status" aria-live="polite" hidden></p>
     </div>
 
     <script src="src/transformer.js" type="module"></script>
