@@ -129,7 +129,8 @@ button:disabled,
 
 select,
 .title-control input,
-.cloud-auth-form input {
+.cloud-auth-form input,
+.search-control input {
     min-height: 42px;
     padding: 8px 11px;
     background: var(--white);
@@ -170,6 +171,50 @@ select,
     margin: 6px 0 0;
     color: var(--muted);
     font-size: 0.95rem;
+}
+
+.document-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.search-control {
+    flex: 1;
+    min-width: 180px;
+}
+
+.search-control input {
+    width: 100%;
+    border: 1.5px solid var(--ink);
+    border-radius: 6px;
+    box-shadow: 2px 2px 0 #d1d5d0;
+}
+
+.filter-control select {
+    min-width: 150px;
+    border-width: 1.5px;
+    box-shadow: 2px 2px 0 #d1d5d0;
+}
+
+.document-count {
+    min-width: 82px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: right;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
 }
 
 .document-list {
@@ -417,6 +462,27 @@ iframe {
 
     .menu-heading button {
         width: 100%;
+    }
+
+    .document-tools {
+        align-items: stretch;
+        flex-wrap: wrap;
+    }
+
+    .search-control {
+        flex-basis: 100%;
+    }
+
+    .filter-control {
+        flex: 1;
+    }
+
+    .filter-control select {
+        width: 100%;
+    }
+
+    .document-count {
+        align-self: center;
     }
 
     .editor-layout {

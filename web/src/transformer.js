@@ -9,6 +9,9 @@ const menuView = document.getElementById("menu-view");
 const editorView = document.getElementById("editor-view");
 const editorControls = document.getElementById("editor-controls");
 const documentList = document.getElementById("document-list");
+const documentSearch = document.getElementById("document-search");
+const documentFilter = document.getElementById("document-filter");
+const documentCount = document.getElementById("document-count");
 const statusMessage = document.getElementById("app-status");
 const backButton = document.getElementById("back-to-menu");
 const newDocumentButton = document.getElementById("new-document");
@@ -218,11 +221,30 @@ function renderMenu() {
         emptyState.className = "empty-state";
         emptyState.textContent = "No documents yet. Create one to get started.";
         documentList.append(emptyState);
+        documentCount.textContent = "0 documents";
+        return;
+    }
+
+    const query = documentSearch.value.trim().toLocaleLowerCase();
+    const selectedLanguage = documentFilter.value;
+    const matchingDocuments = documents.filter((doc) =>
+        (selectedLanguage === "all" || doc.language === selectedLanguage) &&
+        doc.title.toLocaleLowerCase().includes(query)
+    );
+
+    documentCount.textContent =
+        `${matchingDocuments.length} ${matchingDocuments.length === 1 ? "document" : "documents"}`;
+
+    if (matchingDocuments.length === 0) {
+        const emptyState = document.createElement("p");
+        emptyState.className = "empty-state";
+        emptyState.textContent = "No documents match your search. Try another title or format.";
+        documentList.append(emptyState);
         return;
     }
 
     LANGUAGES.forEach((language) => {
-        const languageDocuments = documents.filter((doc) => doc.language === language);
+        const languageDocuments = matchingDocuments.filter((doc) => doc.language === language);
         if (languageDocuments.length === 0) {
             return;
         }
@@ -643,6 +665,8 @@ function update() {
 }
 
 newDocumentButton.addEventListener("click", createDocument);
+documentSearch.addEventListener("input", renderMenu);
+documentFilter.addEventListener("change", renderMenu);
 backButton.addEventListener("click", closeDocument);
 input.addEventListener("input", update);
 lang.addEventListener("change", update);

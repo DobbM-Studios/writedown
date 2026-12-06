@@ -32,6 +32,23 @@
                 </div>
                 <button id="new-document" type="button">New document</button>
             </div>
+            <div class="document-tools">
+                <label class="search-control" for="document-search">
+                    <span class="visually-hidden">Search documents</span>
+                    <input id="document-search" type="search" placeholder="Search by title…" autocomplete="off">
+                </label>
+                <label class="filter-control" for="document-filter">
+                    <span class="visually-hidden">Filter by format</span>
+                    <select id="document-filter" name="document-format">
+                        <option value="all">All formats</option>
+                        <option value="HTML">HTML</option>
+                        <option value="Markdown">Markdown</option>
+                        <option value="Dobbm Markup">Dobbm Markup</option>
+                        <option value="Plain">Plain text</option>
+                    </select>
+                </label>
+                <p id="document-count" class="document-count" aria-live="polite"></p>
+            </div>
             <div id="document-list" class="document-list" aria-live="polite"></div>
             <section class="cloud-section">
                 <div class="cloud-heading">
