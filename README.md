@@ -10,6 +10,7 @@ Write in HTML, Markdown, Dobbm Markup, plain text, or create your own syntax.
 
 - Write and preview side by side.
 - Save documents automatically in your browser.
+- Pick from eight themes or create your own palette; adjust editor and preview settings.
 - Create custom block syntax with **Syntax Studio**.
 - Import and export custom rule packs.
 - Optionally save documents to the cloud.

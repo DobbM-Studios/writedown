@@ -14,6 +14,7 @@
             <button id="back-to-menu" class="back-button" type="button" hidden>← Documents</button>
             <h1>WriteDown</h1>
             <button id="open-syntax-studio" class="secondary-button" type="button" disabled>Syntax Studio</button>
+            <button id="open-customize" class="secondary-button" type="button" disabled>Customize</button>
             <div id="editor-controls" class="controls" hidden>
                 <label for="language-select">Language</label>
                 <select id="language-select" name="language">
@@ -177,6 +178,91 @@ Change the rule template and watch the preview.
             <footer class="studio-footer">
                 <p id="syntax-studio-status" role="status" aria-live="polite"></p>
                 <button id="save-syntax-pack" type="button">Save rule pack</button>
+            </footer>
+        </div>
+    </dialog>
+
+    <dialog id="customize-panel" class="customize-panel" aria-labelledby="customize-title">
+        <div class="customize-shell">
+            <header class="customize-header">
+                <div>
+                    <p class="studio-eyebrow">Make WriteDown feel like yours</p>
+                    <h2 id="customize-title">Customize</h2>
+                </div>
+                <button id="close-customize" class="secondary-button" type="button">Done</button>
+            </header>
+            <nav class="customize-tabs" aria-label="Customization sections">
+                <button class="customize-tab" type="button" role="tab" id="customize-tab-appearance"
+                    aria-controls="customize-appearance" aria-selected="true">Appearance</button>
+                <button class="customize-tab" type="button" role="tab" id="customize-tab-editor"
+                    aria-controls="customize-editor" aria-selected="false">Editor & preview</button>
+            </nav>
+            <section id="customize-appearance" class="customize-section" role="tabpanel"
+                aria-labelledby="customize-tab-appearance">
+                <div class="customize-section-heading">
+                    <div>
+                        <h3>Pick a theme</h3>
+                        <p>Set the mood for your writing space.</p>
+                    </div>
+                    <span id="current-theme-label" class="current-theme-label"></span>
+                </div>
+                <div id="theme-options" class="theme-options" role="group" aria-label="Color themes"></div>
+                <section class="custom-theme-editor" aria-labelledby="custom-theme-title">
+                    <div class="customize-section-heading">
+                        <div>
+                            <h3 id="custom-theme-title">Build your own</h3>
+                            <p>Pick your workspace colors. Choose the Custom palette above to use it.</p>
+                        </div>
+                    </div>
+                    <div class="custom-color-controls">
+                        <label for="custom-color-paper">Background
+                            <input id="custom-color-paper" type="color" value="#f5f6f2">
+                        </label>
+                        <label for="custom-color-surface">Panels
+                            <input id="custom-color-surface" type="color" value="#ffffff">
+                        </label>
+                        <label for="custom-color-ink">Text
+                            <input id="custom-color-ink" type="color" value="#1f2933">
+                        </label>
+                        <label for="custom-color-accent">Accent
+                            <input id="custom-color-accent" type="color" value="#b9ef66">
+                        </label>
+                    </div>
+                </section>
+            </section>
+            <section id="customize-editor" class="customize-section" role="tabpanel"
+                aria-labelledby="customize-tab-editor" hidden>
+                <label class="customize-setting" for="editor-font-size">
+                    <span>
+                        <strong>Editor text size</strong>
+                        <small>Adjust the writing area for comfortable reading.</small>
+                    </span>
+                    <span class="setting-value"><output id="editor-font-size-value" for="editor-font-size">15 px</output>
+                        <input id="editor-font-size" type="range" min="12" max="24" step="1" value="15"></span>
+                </label>
+                <label class="customize-setting" for="editor-split">
+                    <span>
+                        <strong>Editor / preview split</strong>
+                        <small>Choose how much room each side gets.</small>
+                    </span>
+                    <span class="setting-value"><output id="editor-split-value" for="editor-split">50 / 50</output>
+                        <input id="editor-split" type="range" min="35" max="65" step="5" value="50"></span>
+                </label>
+                <label class="customize-setting" for="preview-width">
+                    <span>
+                        <strong>Preview width</strong>
+                        <small>Limit the rendered page for a more focused reading view.</small>
+                    </span>
+                    <select id="preview-width">
+                        <option value="wide">Wide</option>
+                        <option value="reading">Reading</option>
+                        <option value="narrow">Narrow</option>
+                    </select>
+                </label>
+            </section>
+            <footer class="customize-footer">
+                <p id="customize-status" role="status" aria-live="polite">Preferences save in this browser.</p>
+                <button id="reset-customize" class="secondary-button" type="button">Reset defaults</button>
             </footer>
         </div>
     </dialog>

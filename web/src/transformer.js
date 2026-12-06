@@ -49,6 +49,18 @@ const syntaxPlaygroundInput = document.getElementById("syntax-playground-input")
 const syntaxPlaygroundPreview = document.getElementById("syntax-playground-preview");
 const syntaxStudioStatus = document.getElementById("syntax-studio-status");
 const importSyntaxPackInput = document.getElementById("import-syntax-pack");
+const customizePanel = document.getElementById("customize-panel");
+const openCustomizeButton = document.getElementById("open-customize");
+const closeCustomizeButton = document.getElementById("close-customize");
+const themeOptions = document.getElementById("theme-options");
+const currentThemeLabel = document.getElementById("current-theme-label");
+const editorFontSizeInput = document.getElementById("editor-font-size");
+const editorFontSizeValue = document.getElementById("editor-font-size-value");
+const editorSplitInput = document.getElementById("editor-split");
+const editorSplitValue = document.getElementById("editor-split-value");
+const previewWidthSelect = document.getElementById("preview-width");
+const customizeStatus = document.getElementById("customize-status");
+const customizeTabs = [...document.querySelectorAll(".customize-tab")];
 
 const DATABASE_NAME = "writedown";
 const DATABASE_VERSION = 1;
@@ -56,6 +68,30 @@ const DOCUMENT_STORE = "documents";
 const METADATA_STORE = "metadata";
 const MIGRATION_KEY = "localStorageMigrationComplete";
 const LEGACY_STORAGE_KEY = "writedown.documents";
+const CUSTOMIZATION_KEY = "customizationSettings";
+const DEFAULT_CUSTOMIZATION = {
+    theme: "paper",
+    editorFontSize: 15,
+    editorSplit: 50,
+    previewWidth: "wide",
+    customColors: {
+        paper: "#f5f6f2",
+        surface: "#ffffff",
+        ink: "#1f2933",
+        accent: "#b9ef66"
+    }
+};
+const THEMES = [
+    { id: "paper", name: "Paper", description: "Warm, bright, and easygoing", colors: ["#f5f6f2", "#ffffff", "#1f2933", "#b9ef66"] },
+    { id: "midnight", name: "Midnight", description: "Soft contrast for late sessions", colors: ["#171b25", "#222837", "#e8eaf0", "#c0e987"] },
+    { id: "meadow", name: "Meadow", description: "A calm green-tinted workspace", colors: ["#edf3e9", "#fafff7", "#24352e", "#a7d69a"] },
+    { id: "lavender", name: "Lavender", description: "A gentle violet palette", colors: ["#f2eff7", "#fdfbff", "#302b3d", "#c8b6ee"] },
+    { id: "dracula", name: "Dracula", description: "Violet accents, deep background", colors: ["#191a21", "#282a36", "#f8f8f2", "#bd93f9"] },
+    { id: "solar", name: "Solar", description: "Golden warmth and earthy contrast", colors: ["#fdf6e3", "#eee8d5", "#586e75", "#b58900"] },
+    { id: "ocean", name: "Ocean", description: "Deep blue with bright highlights", colors: ["#0b1f33", "#123352", "#dff3ff", "#4cc9f0"] },
+    { id: "rosewater", name: "Rosewater", description: "Soft blush with warm neutrals", colors: ["#fff1f2", "#fffaf7", "#43323a", "#e98c9a"] },
+    { id: "custom", name: "Custom", description: "Your colors, your workspace", colors: ["#f5f6f2", "#ffffff", "#1f2933", "#b9ef66"] }
+];
 const LANGUAGES = ["HTML", "Markdown", "Dobbm Markup", "Plain"];
 const LOCAL_LANGUAGES = [...LANGUAGES, "Custom Markup"];
 const MARKUP_PACKS_KEY = "customMarkupPacks";
@@ -85,6 +121,10 @@ let cloudDocuments = [];
 let activeDocumentId = null;
 let selectedSyntaxRuleId = null;
 let selectedSyntaxPackId = null;
+let customization = {
+    ...DEFAULT_CUSTOMIZATION,
+    customColors: { ...DEFAULT_CUSTOMIZATION.customColors }
+};
 let storageReady = false;
 let saveQueue = Promise.resolve();
 let cloudQuotaInfo = null;
@@ -170,6 +210,169 @@ function transactionComplete(transaction) {
         transaction.oncomplete = resolve;
         transaction.onerror = () => reject(transaction.error);
         transaction.onabort = () => reject(transaction.error || new Error("Storage transaction was aborted."));
+    });
+}
+
+function validateCustomization(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return {
+            ...DEFAULT_CUSTOMIZATION,
+            customColors: { ...DEFAULT_CUSTOMIZATION.customColors }
+        };
+    }
+
+    const savedColors = value.customColors && typeof value.customColors === "object"
+        ? value.customColors
+        : {};
+    const customColors = {};
+    Object.keys(DEFAULT_CUSTOMIZATION.customColors).forEach((key) => {
+        const color = savedColors[key];
+        customColors[key] = typeof color === "string" && /^#[\da-f]{6}$/i.test(color)
+            ? color
+            : DEFAULT_CUSTOMIZATION.customColors[key];
+    });
+
+    return {
+        theme: THEMES.some((theme) => theme.id === value.theme)
+            ? value.theme
+            : DEFAULT_CUSTOMIZATION.theme,
+        editorFontSize: Number.isInteger(value.editorFontSize) && value.editorFontSize >= 12 && value.editorFontSize <= 24
+            ? value.editorFontSize
+            : DEFAULT_CUSTOMIZATION.editorFontSize,
+        editorSplit: Number.isInteger(value.editorSplit) && value.editorSplit >= 35 && value.editorSplit <= 65
+            ? value.editorSplit
+            : DEFAULT_CUSTOMIZATION.editorSplit,
+        previewWidth: ["wide", "reading", "narrow"].includes(value.previewWidth)
+            ? value.previewWidth
+            : DEFAULT_CUSTOMIZATION.previewWidth,
+        customColors
+    };
+}
+
+async function loadCustomization() {
+    const transaction = database.transaction(METADATA_STORE, "readonly");
+    const complete = transactionComplete(transaction);
+    const stored = await requestResult(
+        transaction.objectStore(METADATA_STORE).get(CUSTOMIZATION_KEY)
+    );
+    await complete;
+    return validateCustomization(stored?.value);
+}
+
+function applyCustomization(syncControls = true) {
+    const theme = THEMES.find((item) => item.id === customization.theme) || THEMES[0];
+    document.body.dataset.theme = theme.id;
+    ["--paper", "--white", "--ink", "--accent"].forEach((property) => {
+        document.body.style.removeProperty(property);
+    });
+    if (theme.id === "custom") {
+        document.body.style.setProperty("--paper", customization.customColors.paper);
+        document.body.style.setProperty("--white", customization.customColors.surface);
+        document.body.style.setProperty("--ink", customization.customColors.ink);
+        document.body.style.setProperty("--accent", customization.customColors.accent);
+    }
+    document.documentElement.style.setProperty("--editor-font-size", `${customization.editorFontSize}px`);
+    document.documentElement.style.setProperty("--editor-split", `${customization.editorSplit}%`);
+    document.documentElement.style.setProperty(
+        "--preview-max-width",
+        { wide: "100%", reading: "820px", narrow: "620px" }[customization.previewWidth]
+    );
+
+    if (syncControls) {
+        editorFontSizeInput.value = String(customization.editorFontSize);
+        editorFontSizeValue.value = `${customization.editorFontSize} px`;
+        editorSplitInput.value = String(customization.editorSplit);
+        editorSplitValue.value = `${customization.editorSplit} / ${100 - customization.editorSplit}`;
+        previewWidthSelect.value = customization.previewWidth;
+        Object.entries(customization.customColors).forEach(([key, color]) => {
+            document.getElementById(`custom-color-${key}`).value = color;
+        });
+    } else {
+        editorFontSizeValue.value = `${customization.editorFontSize} px`;
+        editorSplitValue.value = `${customization.editorSplit} / ${100 - customization.editorSplit}`;
+    }
+    currentThemeLabel.textContent = theme.name;
+    themeOptions.querySelectorAll(".theme-option").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.themeId === theme.id));
+        const selectedTheme = THEMES.find((item) => item.id === button.dataset.themeId);
+        const colors = selectedTheme.id === "custom"
+            ? Object.values(customization.customColors)
+            : selectedTheme.colors;
+        const swatch = button.querySelector(".theme-swatch");
+        swatch.style.backgroundColor = colors[0];
+        swatch.querySelectorAll("span").forEach((chip, index) => {
+            chip.style.backgroundColor = colors[index + 1];
+        });
+    });
+}
+
+function renderThemeOptions() {
+    themeOptions.replaceChildren();
+    THEMES.forEach((theme) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "theme-option";
+        button.dataset.themeId = theme.id;
+        button.setAttribute("aria-pressed", "false");
+
+        const swatch = document.createElement("span");
+        swatch.className = "theme-swatch";
+        const colors = theme.id === "custom"
+            ? Object.values(customization.customColors)
+            : theme.colors;
+        swatch.style.backgroundColor = colors[0];
+        colors.slice(1).forEach((color) => {
+            const colorChip = document.createElement("span");
+            colorChip.style.backgroundColor = color;
+            swatch.append(colorChip);
+        });
+
+        const copy = document.createElement("span");
+        copy.className = "theme-option-copy";
+        const name = document.createElement("strong");
+        name.textContent = theme.name;
+        const description = document.createElement("small");
+        description.textContent = theme.description;
+        copy.append(name, description);
+        button.append(swatch, copy);
+        button.addEventListener("click", () => {
+            customization.theme = theme.id;
+            applyCustomization();
+            saveCustomization();
+        });
+        themeOptions.append(button);
+    });
+    applyCustomization();
+}
+
+async function saveCustomization() {
+    try {
+        const transaction = database.transaction(METADATA_STORE, "readwrite");
+        const complete = transactionComplete(transaction);
+        transaction.objectStore(METADATA_STORE).put({
+            key: CUSTOMIZATION_KEY,
+            value: { ...customization }
+        });
+        await complete;
+        customizeStatus.textContent = "Preferences saved in this browser.";
+    } catch (error) {
+        console.error("Could not save customization preferences:", error);
+        customizeStatus.textContent = "Preferences could not be saved. Check browser storage.";
+    }
+}
+
+function openCustomizePanel() {
+    if (!storageReady) {
+        return;
+    }
+    customizePanel.showModal();
+}
+
+function selectCustomizeTab(tab) {
+    customizeTabs.forEach((item) => {
+        const selected = item === tab;
+        item.setAttribute("aria-selected", String(selected));
+        document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
     });
 }
 
@@ -1176,6 +1379,49 @@ syntaxPackSelect.addEventListener("change", () => {
     loadSyntaxPackIntoStudio(syntaxPackSelect.value);
 });
 importSyntaxPackInput.addEventListener("change", () => importSyntaxPack(importSyntaxPackInput.files[0]));
+openCustomizeButton.addEventListener("click", openCustomizePanel);
+closeCustomizeButton.addEventListener("click", () => customizePanel.close());
+customizeTabs.forEach((tab) => tab.addEventListener("click", () => selectCustomizeTab(tab)));
+editorFontSizeInput.addEventListener("input", () => {
+    customization.editorFontSize = Number(editorFontSizeInput.value);
+    applyCustomization();
+});
+editorFontSizeInput.addEventListener("change", saveCustomization);
+editorSplitInput.addEventListener("input", () => {
+    customization.editorSplit = Number(editorSplitInput.value);
+    applyCustomization();
+});
+editorSplitInput.addEventListener("change", saveCustomization);
+previewWidthSelect.addEventListener("change", () => {
+    customization.previewWidth = previewWidthSelect.value;
+    applyCustomization();
+    saveCustomization();
+});
+document.getElementById("reset-customize").addEventListener("click", () => {
+    customization = {
+        ...DEFAULT_CUSTOMIZATION,
+        customColors: { ...DEFAULT_CUSTOMIZATION.customColors }
+    };
+    applyCustomization();
+    saveCustomization();
+});
+Object.keys(DEFAULT_CUSTOMIZATION.customColors).forEach((key) => {
+    const colorInput = document.getElementById(`custom-color-${key}`);
+    colorInput.addEventListener("input", () => {
+        customization.customColors = {
+            ...customization.customColors,
+            [key]: colorInput.value
+        };
+        customization.theme = "custom";
+        applyCustomization(false);
+    });
+    colorInput.addEventListener("change", saveCustomization);
+});
+customizePanel.addEventListener("click", (event) => {
+    if (event.target === customizePanel) {
+        customizePanel.close();
+    }
+});
 [
     syntaxPackNameInput,
     syntaxRuleNameInput,
@@ -1196,10 +1442,13 @@ window.wasmDone.then(() => {
 
 newDocumentButton.disabled = true;
 openSyntaxStudioButton.disabled = true;
+openCustomizeButton.disabled = true;
 async function initialize() {
     try {
         database = await openDatabase();
         documents = await loadDocuments();
+        customization = await loadCustomization();
+        renderThemeOptions();
         try {
             customMarkupPacks = await loadCustomMarkupPacks();
         } catch (error) {
@@ -1210,6 +1459,7 @@ async function initialize() {
         storageReady = true;
         newDocumentButton.disabled = false;
         openSyntaxStudioButton.disabled = false;
+        openCustomizeButton.disabled = false;
         renderMenu();
         renderSyntaxStudioPacks(customMarkupPacks[0]?.id);
         syncCustomMarkupPackSelect();
