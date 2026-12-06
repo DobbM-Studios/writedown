@@ -13,6 +13,7 @@
         <header class="toolbar">
             <button id="back-to-menu" class="back-button" type="button" hidden>← Documents</button>
             <h1>WriteDown</h1>
+            <button id="open-syntax-studio" class="secondary-button" type="button" disabled>Syntax Studio</button>
             <div id="editor-controls" class="controls" hidden>
                 <label for="language-select">Language</label>
                 <select id="language-select" name="language">
@@ -20,6 +21,7 @@
                     <option value="Markdown">Markdown</option>
                     <option value="Dobbm Markup">Dobbm Markup</option>
                     <option value="Plain">Plain text</option>
+                    <option value="Custom Markup">Custom Markup</option>
                 </select>
             </div>
         </header>
@@ -30,7 +32,9 @@
                     <h2>Your documents</h2>
                     <p>Choose a document or start writing something new.</p>
                 </div>
-                <button id="new-document" type="button">New document</button>
+                <div class="menu-actions">
+                    <button id="new-document" type="button">New document</button>
+                </div>
             </div>
             <div class="document-tools">
                 <label class="search-control" for="document-search">
@@ -45,6 +49,7 @@
                         <option value="Markdown">Markdown</option>
                         <option value="Dobbm Markup">Dobbm Markup</option>
                         <option value="Plain">Plain text</option>
+                        <option value="Custom Markup">Custom Markup</option>
                     </select>
                 </label>
                 <p id="document-count" class="document-count" aria-live="polite"></p>
@@ -81,6 +86,11 @@
                 Document title
                 <input id="document-title" type="text" maxlength="120" autocomplete="off">
             </label>
+            <label id="custom-markup-pack-control" class="custom-markup-pack-control" for="custom-markup-pack" hidden>
+                Custom rules
+                <select id="custom-markup-pack" name="custom-markup-pack"></select>
+                <span>Rules are stored in this browser. Cloud saving does not support custom markup yet.</span>
+            </label>
             <div class="cloud-save-row">
                 <button id="save-to-cloud" class="secondary-button" type="button" disabled>Save to cloud</button>
                 <span id="cloud-quota" class="cloud-summary"></span>
@@ -92,6 +102,84 @@
         </main>
         <p id="app-status" class="app-status" role="status" aria-live="polite" hidden></p>
     </div>
+
+    <dialog id="syntax-studio" class="syntax-studio" aria-labelledby="syntax-studio-title">
+        <div class="studio-shell">
+            <header class="studio-header">
+                <div>
+                    <p class="studio-eyebrow">Make the syntax yours</p>
+                    <h2 id="syntax-studio-title">Syntax Studio</h2>
+                </div>
+                <button id="close-syntax-studio" class="secondary-button" type="button">Close</button>
+            </header>
+            <div class="studio-pack-toolbar">
+                <label for="syntax-pack-select">Rule pack</label>
+                <select id="syntax-pack-select"></select>
+                <button id="new-syntax-pack" class="secondary-button" type="button">New pack</button>
+                <button id="delete-syntax-pack" class="secondary-button" type="button">Delete pack</button>
+                <button id="export-syntax-pack" class="secondary-button" type="button">Export</button>
+                <label class="studio-import-button secondary-button" for="import-syntax-pack">Import</label>
+                <input id="import-syntax-pack" type="file" accept="application/json,.json" hidden>
+            </div>
+            <label class="studio-pack-name" for="syntax-pack-name">
+                Pack name
+                <input id="syntax-pack-name" type="text" maxlength="80">
+            </label>
+            <div class="studio-layout">
+                <aside class="studio-rules">
+                    <div class="studio-section-heading">
+                        <h3>Rules</h3>
+                        <button id="new-syntax-rule" class="secondary-button" type="button">Add rule</button>
+                    </div>
+                    <div id="syntax-rule-list" class="syntax-rule-list" role="list"></div>
+                </aside>
+                <section class="studio-rule-editor" aria-label="Rule editor">
+                    <div class="studio-section-heading">
+                        <label for="syntax-rule-name">Rule name</label>
+                        <button id="delete-syntax-rule" class="secondary-button" type="button">Remove rule</button>
+                    </div>
+                    <input id="syntax-rule-name" type="text" maxlength="80">
+                    <div class="studio-delimiters">
+                        <label for="syntax-rule-open">Opening marker
+                            <input id="syntax-rule-open" type="text" maxlength="80" spellcheck="false">
+                        </label>
+                        <label for="syntax-rule-close">Closing marker
+                            <input id="syntax-rule-close" type="text" maxlength="80" spellcheck="false">
+                        </label>
+                    </div>
+                    <label for="syntax-rule-template">HTML template</label>
+                    <textarea id="syntax-rule-template" class="template-editor" spellcheck="false"></textarea>
+                    <p class="studio-help">
+                        Use <code>{{body}}</code> to render nested rules, <code>{{text}}</code> for escaped plain text,
+                        and <code>{{title}}</code> or any quoted opening-marker attribute, such as
+                        <code>title="Heads up"</code>. Templates must include <code>{{body}}</code> or
+                        <code>{{text}}</code>.
+                    </p>
+                </section>
+                <section class="studio-playground" aria-label="Rule playground">
+                    <div class="studio-section-heading">
+                        <div>
+                            <h3>Playground</h3>
+                            <p>Edit the sample to test your pack.</p>
+                        </div>
+                    </div>
+                    <label class="visually-hidden" for="syntax-playground-input">Custom markup sample source</label>
+                    <textarea id="syntax-playground-input" spellcheck="false">:::note title="Quick reminder"
+You can make this syntax your own.
+:::
+
+:::warning title="Try it"
+Change the rule template and watch the preview.
+:::</textarea>
+                    <iframe id="syntax-playground-preview" title="Custom markup preview" sandbox></iframe>
+                </section>
+            </div>
+            <footer class="studio-footer">
+                <p id="syntax-studio-status" role="status" aria-live="polite"></p>
+                <button id="save-syntax-pack" type="button">Save rule pack</button>
+            </footer>
+        </div>
+    </dialog>
 
     <script src="src/transformer.js" type="module"></script>
 </body>

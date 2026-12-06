@@ -1,5 +1,10 @@
 import { markdownToHTML } from "./langs/md.js";
 import { dmlToHTML } from "./langs/dml.js";
+import {
+    createStarterRulePack,
+    renderCustomMarkup,
+    validateRulePack
+} from "./custom_markup.js";
 
 const result = document.getElementById("htmlresult");
 const lang   = document.getElementById("language-select");
@@ -9,6 +14,8 @@ const menuView = document.getElementById("menu-view");
 const editorView = document.getElementById("editor-view");
 const editorControls = document.getElementById("editor-controls");
 const documentList = document.getElementById("document-list");
+const customMarkupPackControl = document.getElementById("custom-markup-pack-control");
+const customMarkupPackSelect = document.getElementById("custom-markup-pack");
 const documentSearch = document.getElementById("document-search");
 const documentFilter = document.getElementById("document-filter");
 const documentCount = document.getElementById("document-count");
@@ -28,6 +35,20 @@ const cloudAccount = document.getElementById("cloud-account");
 const cloudAccountEmail = document.getElementById("cloud-account-email");
 const cloudSaveButton = document.getElementById("save-to-cloud");
 const refreshCloudButton = document.getElementById("refresh-cloud");
+const syntaxStudio = document.getElementById("syntax-studio");
+const openSyntaxStudioButton = document.getElementById("open-syntax-studio");
+const closeSyntaxStudioButton = document.getElementById("close-syntax-studio");
+const syntaxPackSelect = document.getElementById("syntax-pack-select");
+const syntaxPackNameInput = document.getElementById("syntax-pack-name");
+const syntaxRuleList = document.getElementById("syntax-rule-list");
+const syntaxRuleNameInput = document.getElementById("syntax-rule-name");
+const syntaxRuleOpenInput = document.getElementById("syntax-rule-open");
+const syntaxRuleCloseInput = document.getElementById("syntax-rule-close");
+const syntaxRuleTemplateInput = document.getElementById("syntax-rule-template");
+const syntaxPlaygroundInput = document.getElementById("syntax-playground-input");
+const syntaxPlaygroundPreview = document.getElementById("syntax-playground-preview");
+const syntaxStudioStatus = document.getElementById("syntax-studio-status");
+const importSyntaxPackInput = document.getElementById("import-syntax-pack");
 
 const DATABASE_NAME = "writedown";
 const DATABASE_VERSION = 1;
@@ -36,21 +57,34 @@ const METADATA_STORE = "metadata";
 const MIGRATION_KEY = "localStorageMigrationComplete";
 const LEGACY_STORAGE_KEY = "writedown.documents";
 const LANGUAGES = ["HTML", "Markdown", "Dobbm Markup", "Plain"];
+const LOCAL_LANGUAGES = [...LANGUAGES, "Custom Markup"];
+const MARKUP_PACKS_KEY = "customMarkupPacks";
 const LANGUAGE_COLORS = {
     HTML: "#e76f51",
     Markdown: "#457b9d",
     "Dobbm Markup": "#8e6cce",
-    Plain: "#2a9d8f"
+    Plain: "#2a9d8f",
+    "Custom Markup": "#b9ef66"
 };
 const DEFAULT_TITLE = "Untitled document";
+const CUSTOM_MARKUP_PREVIEW_STYLES = `<style>
+    body { font: 16px/1.55 system-ui, sans-serif; color: #1f2933; }
+    .wd-note, .wd-warning { margin: 1em 0; padding: 1em 1.1em; border: 1px solid #d5d9df; border-left: 5px solid #78a84d; border-radius: 6px; background: #f5f8ef; }
+    .wd-note strong, .wd-warning strong { display: block; margin-bottom: .35em; }
+    .wd-warning { border-left-color: #d99843; background: #fff8e9; }
+    blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #9bc6ff; color: #667085; }
+</style>`;
 const configuredApiUrl = document.querySelector('meta[name="writedown-api"]')?.content.trim() || "";
 const CLOUD_API_BASE_URL = getCloudApiBaseUrl(configuredApiUrl);
 const CLOUD_SESSION_KEY = "writedown.cloudSession";
 
 let database;
 let documents = [];
+let customMarkupPacks = [];
 let cloudDocuments = [];
 let activeDocumentId = null;
+let selectedSyntaxRuleId = null;
+let selectedSyntaxPackId = null;
 let storageReady = false;
 let saveQueue = Promise.resolve();
 let cloudQuotaInfo = null;
@@ -115,7 +149,7 @@ function validateDocuments(value) {
         if (
             typeof doc.id !== "string" ||
             typeof doc.title !== "string" ||
-            !LANGUAGES.includes(doc.language) ||
+            !LOCAL_LANGUAGES.includes(doc.language) ||
             typeof doc.content !== "string"
         ) {
             throw new Error("A saved document has an invalid format.");
@@ -196,6 +230,55 @@ function writeDocument(doc) {
     return complete;
 }
 
+async function loadCustomMarkupPacks() {
+    const transaction = database.transaction(METADATA_STORE, "readonly");
+    const complete = transactionComplete(transaction);
+    const storedPacks = await requestResult(
+        transaction.objectStore(METADATA_STORE).get(MARKUP_PACKS_KEY)
+    );
+    await complete;
+
+    if (!storedPacks) {
+        const starter = validateRulePack(createStarterRulePack());
+        await saveCustomMarkupPacks([starter]);
+        return [starter];
+    }
+
+    if (
+        !Array.isArray(storedPacks.value) ||
+        storedPacks.value.length === 0 ||
+        storedPacks.value.length > 50
+    ) {
+        throw new Error("Saved custom markup packs are empty or invalid.");
+    }
+    const packs = storedPacks.value.map(validateRulePack);
+    const ids = new Set(packs.map((pack) => pack.id));
+    if (ids.size !== packs.length) {
+        throw new Error("Saved custom markup packs contain duplicate IDs.");
+    }
+    return packs;
+}
+
+async function saveCustomMarkupPacks(packs) {
+    if (!Array.isArray(packs) || packs.length === 0 || packs.length > 50) {
+        throw new Error("Keep between 1 and 50 custom markup packs.");
+    }
+    const validatedPacks = packs.map(validateRulePack);
+    const ids = new Set(validatedPacks.map((pack) => pack.id));
+    if (ids.size !== validatedPacks.length) {
+        throw new Error("Custom markup pack IDs must be unique.");
+    }
+
+    const transaction = database.transaction(METADATA_STORE, "readwrite");
+    const complete = transactionComplete(transaction);
+    transaction.objectStore(METADATA_STORE).put({
+        key: MARKUP_PACKS_KEY,
+        value: validatedPacks
+    });
+    await complete;
+    customMarkupPacks = validatedPacks;
+}
+
 function saveDocument(doc) {
     const snapshot = { ...doc };
     const operation = saveQueue.catch(() => {}).then(() => writeDocument(snapshot));
@@ -211,6 +294,371 @@ function saveDocument(doc) {
             return false;
         }
     );
+}
+
+function createLocalId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function findCustomMarkupPack(id) {
+    return customMarkupPacks.find((pack) => pack.id === id) || null;
+}
+
+function renderCustomMarkupPackOptions(select, selectedId) {
+    select.replaceChildren();
+    customMarkupPacks.forEach((pack) => {
+        const option = document.createElement("option");
+        option.value = pack.id;
+        option.textContent = pack.name;
+        select.append(option);
+    });
+
+    if (customMarkupPacks.length === 0) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "Create a pack in Syntax Studio";
+        select.append(option);
+        select.disabled = true;
+        return;
+    }
+
+    select.disabled = false;
+    select.value = findCustomMarkupPack(selectedId)
+        ? selectedId
+        : customMarkupPacks[0].id;
+}
+
+function syncCustomMarkupPackSelect() {
+    const activeDocument = documents.find((doc) => doc.id === activeDocumentId);
+    const preferredId = activeDocument?.rulePackId || customMarkupPackSelect.value;
+    renderCustomMarkupPackOptions(customMarkupPackSelect, preferredId);
+    customMarkupPackControl.hidden = lang.value !== "Custom Markup";
+}
+
+function getSelectedStudioPack() {
+    return findCustomMarkupPack(selectedSyntaxPackId);
+}
+
+function getStudioDraftPack() {
+    const pack = getSelectedStudioPack();
+    if (!pack) {
+        return null;
+    }
+
+    const draft = {
+        ...pack,
+        name: syntaxPackNameInput.value,
+        rules: pack.rules.map((rule) => ({ ...rule }))
+    };
+    const selectedRule = draft.rules.find((rule) => rule.id === selectedSyntaxRuleId);
+    if (selectedRule) {
+        selectedRule.name = syntaxRuleNameInput.value;
+        selectedRule.open = syntaxRuleOpenInput.value;
+        selectedRule.close = syntaxRuleCloseInput.value;
+        selectedRule.template = syntaxRuleTemplateInput.value;
+    }
+    return draft;
+}
+
+function keepStudioDraftInMemory() {
+    const pack = getSelectedStudioPack();
+    const draft = getStudioDraftPack();
+    if (pack && draft) {
+        Object.assign(pack, draft);
+    }
+}
+
+function renderSyntaxRuleList() {
+    syntaxRuleList.replaceChildren();
+    const pack = getSelectedStudioPack();
+    if (!pack) {
+        return;
+    }
+
+    pack.rules.forEach((rule) => {
+        const item = document.createElement("div");
+        item.className = "syntax-rule-item";
+        item.setAttribute("role", "listitem");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "syntax-rule-button";
+        button.textContent = rule.name;
+        button.setAttribute("aria-current", rule.id === selectedSyntaxRuleId ? "true" : "false");
+        button.addEventListener("click", () => {
+            keepStudioDraftInMemory();
+            selectedSyntaxRuleId = rule.id;
+            renderSyntaxRuleEditor();
+        });
+        item.append(button);
+        syntaxRuleList.append(item);
+    });
+}
+
+function renderSyntaxRuleEditor() {
+    const pack = getSelectedStudioPack();
+    const rule = pack?.rules.find((item) => item.id === selectedSyntaxRuleId);
+    const disabled = !rule;
+    [
+        syntaxRuleNameInput,
+        syntaxRuleOpenInput,
+        syntaxRuleCloseInput,
+        syntaxRuleTemplateInput,
+        document.getElementById("delete-syntax-rule")
+    ].forEach((control) => {
+        control.disabled = disabled;
+    });
+
+    if (rule) {
+        syntaxRuleNameInput.value = rule.name;
+        syntaxRuleOpenInput.value = rule.open;
+        syntaxRuleCloseInput.value = rule.close;
+        syntaxRuleTemplateInput.value = rule.template;
+    } else {
+        syntaxRuleNameInput.value = "";
+        syntaxRuleOpenInput.value = "";
+        syntaxRuleCloseInput.value = "";
+        syntaxRuleTemplateInput.value = "";
+    }
+    renderSyntaxRuleList();
+    updateSyntaxPlayground();
+}
+
+function loadSyntaxPackIntoStudio(packId) {
+    const pack = findCustomMarkupPack(packId);
+    if (!pack) {
+        return;
+    }
+    selectedSyntaxPackId = pack.id;
+    syntaxPackSelect.value = pack.id;
+    syntaxPackNameInput.value = pack.name;
+    selectedSyntaxRuleId = pack.rules[0]?.id || null;
+    syntaxStudioStatus.textContent = "";
+    renderSyntaxRuleEditor();
+}
+
+function renderSyntaxStudioPacks(selectedId) {
+    renderCustomMarkupPackOptions(syntaxPackSelect, selectedId);
+    const pack = findCustomMarkupPack(syntaxPackSelect.value);
+    if (pack) {
+        loadSyntaxPackIntoStudio(pack.id);
+    }
+}
+
+function updateSyntaxPlayground() {
+    const pack = getStudioDraftPack();
+    if (!pack) {
+        syntaxPlaygroundPreview.srcdoc = "";
+        return;
+    }
+
+    try {
+        syntaxPlaygroundPreview.srcdoc =
+            CUSTOM_MARKUP_PREVIEW_STYLES + renderCustomMarkup(syntaxPlaygroundInput.value, pack.rules);
+    } catch (error) {
+        console.error("Could not render the custom markup playground:", error);
+        syntaxPlaygroundPreview.srcdoc = "<p>Preview could not be rendered.</p>";
+    }
+}
+
+function openSyntaxStudio() {
+    if (!storageReady) {
+        return;
+    }
+    const activeDocument = documents.find((doc) => doc.id === activeDocumentId);
+    const activeDocumentPackId = activeDocument?.language === "Custom Markup"
+        ? activeDocument.rulePackId
+        : "";
+    renderSyntaxStudioPacks(activeDocumentPackId || selectedSyntaxPackId || customMarkupPacks[0]?.id);
+    syntaxStudio.showModal();
+}
+
+function addSyntaxRule() {
+    keepStudioDraftInMemory();
+    const pack = getSelectedStudioPack();
+    if (!pack) {
+        syntaxStudioStatus.textContent = "Create or import a rule pack first.";
+        return;
+    }
+    if (pack.rules.length >= 30) {
+        syntaxStudioStatus.textContent = "A pack can contain up to 30 rules.";
+        return;
+    }
+    let ruleNumber = 1;
+    while (pack.rules.some((rule) => rule.open === `:::custom-${ruleNumber}`)) {
+        ruleNumber += 1;
+    }
+    const marker = `:::custom-${ruleNumber}`;
+    const rule = {
+        id: createLocalId(),
+        name: "New rule",
+        open: marker,
+        close: ":::",
+        template: '<aside class="custom-block">{{body}}</aside>'
+    };
+    pack.rules.push(rule);
+    selectedSyntaxRuleId = rule.id;
+    renderSyntaxRuleEditor();
+    syntaxRuleNameInput.focus();
+}
+
+async function saveSyntaxPack() {
+    const draft = getStudioDraftPack();
+    if (!draft) {
+        syntaxStudioStatus.textContent = "Select a rule pack to save.";
+        return;
+    }
+    try {
+        const validatedPack = validateRulePack(draft);
+        const packs = customMarkupPacks.map((pack) =>
+            pack.id === validatedPack.id ? validatedPack : pack
+        );
+        await saveCustomMarkupPacks(packs);
+        renderSyntaxStudioPacks(validatedPack.id);
+        syncCustomMarkupPackSelect();
+        const activeDocument = documents.find((doc) => doc.id === activeDocumentId);
+        if (activeDocument?.language === "Custom Markup") {
+            update();
+        }
+        syntaxStudioStatus.textContent = "Rule pack saved in this browser.";
+    } catch (error) {
+        console.error("Could not save the custom markup pack:", error);
+        syntaxStudioStatus.textContent = error.message || "The rule pack could not be saved.";
+    }
+}
+
+function createSyntaxPack() {
+    keepStudioDraftInMemory();
+    const pack = {
+        id: createLocalId(),
+        name: "My rule pack",
+        rules: []
+    };
+    customMarkupPacks.push(pack);
+    selectedSyntaxPackId = pack.id;
+    renderSyntaxStudioPacks(pack.id);
+    syntaxStudioStatus.textContent = "New pack is a draft. Save it to keep it in this browser.";
+    syntaxPackNameInput.focus();
+    syntaxPackNameInput.select();
+}
+
+async function deleteSyntaxPack() {
+    const pack = getSelectedStudioPack();
+    if (!pack) {
+        return;
+    }
+    if (customMarkupPacks.length === 1) {
+        syntaxStudioStatus.textContent = "Keep at least one rule pack. Create another before deleting this one.";
+        return;
+    }
+    if (!window.confirm(`Delete the "${pack.name}" rule pack?`)) {
+        return;
+    }
+
+    const remainingPacks = customMarkupPacks.filter((item) => item.id !== pack.id);
+    const fallbackPack = remainingPacks[0];
+    const changedDocuments = documents
+        .filter((doc) => doc.rulePackId === pack.id)
+        .map((doc) => ({ ...doc, rulePackId: fallbackPack.id }));
+    try {
+        const validatedPacks = remainingPacks.map(validateRulePack);
+        const transaction = database.transaction([METADATA_STORE, DOCUMENT_STORE], "readwrite");
+        const complete = transactionComplete(transaction);
+        transaction.objectStore(METADATA_STORE).put({
+            key: MARKUP_PACKS_KEY,
+            value: validatedPacks
+        });
+        const documentStore = transaction.objectStore(DOCUMENT_STORE);
+        changedDocuments.forEach((doc) => documentStore.put(doc));
+        await complete;
+        customMarkupPacks = validatedPacks;
+        changedDocuments.forEach((updatedDocument) => {
+            const existingDocument = documents.find((doc) => doc.id === updatedDocument.id);
+            Object.assign(existingDocument, updatedDocument);
+        });
+        renderSyntaxStudioPacks(fallbackPack.id);
+        syncCustomMarkupPackSelect();
+        if (changedDocuments.some((doc) => doc.id === activeDocumentId)) {
+            update();
+        }
+        syntaxStudioStatus.textContent = `Deleted "${pack.name}". Documents using it now use "${fallbackPack.name}".`;
+    } catch (error) {
+        console.error("Could not delete the custom markup pack:", error);
+        syntaxStudioStatus.textContent = error.message || "The rule pack could not be deleted.";
+    }
+}
+
+function deleteSyntaxRule() {
+    keepStudioDraftInMemory();
+    const pack = getSelectedStudioPack();
+    if (!pack || !selectedSyntaxRuleId) {
+        return;
+    }
+    pack.rules = pack.rules.filter((rule) => rule.id !== selectedSyntaxRuleId);
+    selectedSyntaxRuleId = pack.rules[0]?.id || null;
+    renderSyntaxRuleEditor();
+    syntaxStudioStatus.textContent = "Rule removed from this draft. Save the pack to keep the change.";
+}
+
+function exportSyntaxPack() {
+    const pack = getStudioDraftPack();
+    if (!pack) {
+        syntaxStudioStatus.textContent = "Select a rule pack to export.";
+        return;
+    }
+    try {
+        const validatedPack = validateRulePack(pack);
+        const file = new Blob(
+            [JSON.stringify({ format: "writedown-syntax-pack", version: 1, pack: validatedPack }, null, 2)],
+            { type: "application/json" }
+        );
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${validatedPack.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "syntax-pack"}.writedown.json`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        syntaxStudioStatus.textContent = "Rule pack exported.";
+    } catch (error) {
+        syntaxStudioStatus.textContent = error.message || "The rule pack could not be exported.";
+    }
+}
+
+async function importSyntaxPack(file) {
+    if (!file) {
+        return;
+    }
+    try {
+        if (file.size > 100_000) {
+            throw new Error("Syntax pack files must be smaller than 100 KB.");
+        }
+        const payload = JSON.parse(await file.text());
+        if (
+            !payload ||
+            payload.format !== "writedown-syntax-pack" ||
+            payload.version !== 1
+        ) {
+            throw new Error("This file is not a supported WriteDown syntax pack.");
+        }
+        const imported = validateRulePack({
+            ...payload.pack,
+            id: createLocalId(),
+            rules: payload.pack?.rules?.map((rule) => ({ ...rule, id: createLocalId() }))
+        });
+        if (customMarkupPacks.length >= 50) {
+            throw new Error("You already have the maximum of 50 rule packs.");
+        }
+        const packs = [...customMarkupPacks, imported];
+        await saveCustomMarkupPacks(packs);
+        selectedSyntaxPackId = imported.id;
+        renderSyntaxStudioPacks(imported.id);
+        syncCustomMarkupPackSelect();
+        syntaxStudioStatus.textContent = `Imported "${imported.name}".`;
+    } catch (error) {
+        console.error("Could not import the custom markup pack:", error);
+        syntaxStudioStatus.textContent = error.message || "The selected file could not be imported.";
+    } finally {
+        importSyntaxPackInput.value = "";
+    }
 }
 
 function renderMenu() {
@@ -243,7 +691,7 @@ function renderMenu() {
         return;
     }
 
-    LANGUAGES.forEach((language) => {
+    LOCAL_LANGUAGES.forEach((language) => {
         const languageDocuments = matchingDocuments.filter((doc) => doc.language === language);
         if (languageDocuments.length === 0) {
             return;
@@ -530,6 +978,10 @@ async function saveActiveDocumentToCloud() {
     if (!activeDocument || !CLOUD_API_BASE_URL) {
         return;
     }
+    if (activeDocument.language === "Custom Markup") {
+        showStatus("Custom Markup documents can only be saved in this browser right now.");
+        return;
+    }
 
     cloudSaveButton.disabled = true;
     try {
@@ -568,7 +1020,7 @@ async function saveActiveDocumentToCloud() {
             updateCloudAuthUI();
         }
     } finally {
-        cloudSaveButton.disabled = !CLOUD_API_BASE_URL;
+        cloudSaveButton.disabled = !CLOUD_API_BASE_URL || activeDocument.language === "Custom Markup";
     }
 }
 
@@ -582,11 +1034,15 @@ function openDocument(id) {
     activeDocumentId = id;
     titleInput.value = doc.title;
     lang.value = doc.language;
+    if (doc.language === "Custom Markup") {
+        doc.rulePackId = findCustomMarkupPack(doc.rulePackId)?.id || customMarkupPacks[0]?.id || "";
+    }
     input.value = doc.content;
     menuView.hidden = true;
     editorView.hidden = false;
     editorControls.hidden = false;
     backButton.hidden = false;
+    syncCustomMarkupPackSelect();
     update();
     titleInput.focus();
 }
@@ -600,7 +1056,8 @@ function createDocument() {
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
         title: DEFAULT_TITLE,
         language: lang.value || "HTML",
-        content: ""
+        content: "",
+        rulePackId: customMarkupPacks[0]?.id || ""
     };
     writeDocument(doc).then(() => {
         documents.unshift(doc);
@@ -636,6 +1093,14 @@ export function fromDOBBMML(t) {
     result.srcdoc = dmlToHTML(t);   
 }
 
+function fromCustomMarkup(text, packId) {
+    const pack = findCustomMarkupPack(packId);
+    if (!pack) {
+        result.srcdoc = "<p>Select or create a custom markup rule pack in Syntax Studio.</p>";
+        return;
+    }
+    result.srcdoc = CUSTOM_MARKUP_PREVIEW_STYLES + renderCustomMarkup(text, pack.rules);
+}
 
 function update() {
     const val = input.value;
@@ -653,6 +1118,9 @@ function update() {
         case "Plain":
             fromPLAIN(val);
             break;
+        case "Custom Markup":
+            fromCustomMarkup(val, customMarkupPackSelect.value);
+            break;
     }
 
     const activeDocument = documents.find((doc) => doc.id === activeDocumentId);
@@ -660,16 +1128,26 @@ function update() {
         activeDocument.content = val;
         activeDocument.language = lang.value;
         activeDocument.title = titleInput.value.trim() || DEFAULT_TITLE;
+        if (lang.value === "Custom Markup") {
+            activeDocument.rulePackId = customMarkupPackSelect.value;
+        }
         saveDocument(activeDocument);
     }
+    cloudSaveButton.disabled = !CLOUD_API_BASE_URL || lang.value === "Custom Markup";
 }
 
 newDocumentButton.addEventListener("click", createDocument);
+openSyntaxStudioButton.addEventListener("click", openSyntaxStudio);
+closeSyntaxStudioButton.addEventListener("click", () => syntaxStudio.close());
 documentSearch.addEventListener("input", renderMenu);
 documentFilter.addEventListener("change", renderMenu);
 backButton.addEventListener("click", closeDocument);
 input.addEventListener("input", update);
-lang.addEventListener("change", update);
+lang.addEventListener("change", () => {
+    syncCustomMarkupPackSelect();
+    update();
+});
+customMarkupPackSelect.addEventListener("change", update);
 titleInput.addEventListener("input", update);
 cloudSaveButton.addEventListener("click", saveActiveDocumentToCloud);
 refreshCloudButton.addEventListener("click", refreshCloudDocuments);
@@ -687,18 +1165,54 @@ titleInput.addEventListener("blur", () => {
     }
 });
 
+document.getElementById("new-syntax-pack").addEventListener("click", createSyntaxPack);
+document.getElementById("delete-syntax-pack").addEventListener("click", deleteSyntaxPack);
+document.getElementById("new-syntax-rule").addEventListener("click", addSyntaxRule);
+document.getElementById("delete-syntax-rule").addEventListener("click", deleteSyntaxRule);
+document.getElementById("save-syntax-pack").addEventListener("click", saveSyntaxPack);
+document.getElementById("export-syntax-pack").addEventListener("click", exportSyntaxPack);
+syntaxPackSelect.addEventListener("change", () => {
+    keepStudioDraftInMemory();
+    loadSyntaxPackIntoStudio(syntaxPackSelect.value);
+});
+importSyntaxPackInput.addEventListener("change", () => importSyntaxPack(importSyntaxPackInput.files[0]));
+[
+    syntaxPackNameInput,
+    syntaxRuleNameInput,
+    syntaxRuleOpenInput,
+    syntaxRuleCloseInput,
+    syntaxRuleTemplateInput,
+    syntaxPlaygroundInput
+].forEach((control) => control.addEventListener("input", updateSyntaxPlayground));
+syntaxStudio.addEventListener("click", (event) => {
+    if (event.target === syntaxStudio) {
+        syntaxStudio.close();
+    }
+});
+
 window.wasmDone.then(() => {
     update();
 });
 
 newDocumentButton.disabled = true;
+openSyntaxStudioButton.disabled = true;
 async function initialize() {
     try {
         database = await openDatabase();
         documents = await loadDocuments();
+        try {
+            customMarkupPacks = await loadCustomMarkupPacks();
+        } catch (error) {
+            console.error("Could not load custom markup packs:", error);
+            customMarkupPacks = [];
+            showStatus("Custom markup packs could not be loaded. Create a new pack in Syntax Studio to replace them.");
+        }
         storageReady = true;
         newDocumentButton.disabled = false;
+        openSyntaxStudioButton.disabled = false;
         renderMenu();
+        renderSyntaxStudioPacks(customMarkupPacks[0]?.id);
+        syncCustomMarkupPackSelect();
         updateCloudAuthUI();
         await refreshCloudDocuments();
     } catch (error) {
