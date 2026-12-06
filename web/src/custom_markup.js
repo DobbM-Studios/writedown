@@ -212,3 +212,145 @@ export function createStarterRulePack() {
         ]
     };
 }
+
+export function createStarterRulePacks() {
+    return [
+        createStarterRulePack(),
+        {
+            id: "starter-study-notes",
+            name: "Study notes",
+            rules: [
+                {
+                    id: "study-term",
+                    name: "Key term",
+                    open: ":::term",
+                    close: ":::",
+                    template: '<section class="wd-term"><strong>{{term}}</strong><div>{{body}}</div></section>'
+                },
+                {
+                    id: "study-flashcard",
+                    name: "Flashcard",
+                    open: ":::card",
+                    close: ":::",
+                    template: '<details class="wd-flashcard"><summary>{{question}}</summary><div>{{body}}</div></details>'
+                },
+                {
+                    id: "study-formula",
+                    name: "Formula",
+                    open: ":::formula",
+                    close: ":::",
+                    template: '<figure class="wd-formula"><div>{{text}}</div><figcaption>{{caption}}</figcaption></figure>'
+                },
+                {
+                    id: "study-example",
+                    name: "Example",
+                    open: ":::example",
+                    close: ":::",
+                    template: '<aside class="wd-example"><strong>{{title}}</strong><div>{{body}}</div></aside>'
+                }
+            ]
+        },
+        {
+            id: "starter-meetings",
+            name: "Meeting notes",
+            rules: [
+                {
+                    id: "meeting-agenda",
+                    name: "Agenda item",
+                    open: ":::agenda",
+                    close: ":::",
+                    template: '<section class="wd-agenda"><h3>{{topic}}</h3><div>{{body}}</div></section>'
+                },
+                {
+                    id: "meeting-decision",
+                    name: "Decision",
+                    open: ":::decision",
+                    close: ":::",
+                    template: '<aside class="wd-decision"><strong>Decision · {{owner}}</strong><div>{{body}}</div></aside>'
+                },
+                {
+                    id: "meeting-action",
+                    name: "Action item",
+                    open: ":::action",
+                    close: ":::",
+                    template: '<div class="wd-action"><strong>{{owner}}</strong><div>{{body}}</div><small>Due: {{due}}</small></div>'
+                },
+                {
+                    id: "meeting-risk",
+                    name: "Risk",
+                    open: ":::risk",
+                    close: ":::",
+                    template: '<aside class="wd-risk"><strong>Risk · {{severity}}</strong><div>{{body}}</div></aside>'
+                }
+            ]
+        },
+        {
+            id: "starter-storytelling",
+            name: "Storytelling",
+            rules: [
+                {
+                    id: "story-scene",
+                    name: "Scene",
+                    open: ":::scene",
+                    close: ":::",
+                    template: '<section class="wd-scene"><p class="wd-scene-label">{{place}} · {{time}}</p><div>{{body}}</div></section>'
+                },
+                {
+                    id: "story-dialogue",
+                    name: "Dialogue",
+                    open: ":::dialogue",
+                    close: ":::",
+                    template: '<blockquote class="wd-dialogue"><div>{{body}}</div><cite>{{speaker}}</cite></blockquote>'
+                },
+                {
+                    id: "story-character",
+                    name: "Character note",
+                    open: ":::character",
+                    close: ":::",
+                    template: '<aside class="wd-character"><strong>{{name}}</strong><div>{{body}}</div></aside>'
+                },
+                {
+                    id: "story-draft",
+                    name: "Draft note",
+                    open: ":::draft-note",
+                    close: ":::",
+                    template: '<aside class="wd-draft-note"><strong>Author note</strong><div>{{body}}</div></aside>'
+                }
+            ]
+        },
+        {
+            id: "starter-article",
+            name: "Article layout",
+            rules: [
+                {
+                    id: "article-lede",
+                    name: "Lede",
+                    open: ":::lede",
+                    close: ":::",
+                    template: '<div class="wd-lede">{{body}}</div>'
+                },
+                {
+                    id: "article-pullquote",
+                    name: "Pull quote",
+                    open: ":::pullquote",
+                    close: ":::",
+                    template: '<blockquote class="wd-pullquote">{{body}}<cite>{{by}}</cite></blockquote>'
+                },
+                {
+                    id: "article-caption",
+                    name: "Caption",
+                    open: ":::caption",
+                    close: ":::",
+                    template: '<figure class="wd-caption"><div>{{body}}</div><figcaption>{{source}}</figcaption></figure>'
+                },
+                {
+                    id: "article-summary",
+                    name: "Summary",
+                    open: ":::summary",
+                    close: ":::",
+                    template: '<aside class="wd-summary"><strong>{{title}}</strong><div>{{body}}</div></aside>'
+                }
+            ]
+        }
+    ];
+}

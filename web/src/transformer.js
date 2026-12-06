@@ -1,7 +1,7 @@
 import { markdownToHTML } from "./langs/md.js";
 import { dmlToHTML } from "./langs/dml.js";
 import {
-    createStarterRulePack,
+    createStarterRulePacks,
     renderCustomMarkup,
     validateRulePack
 } from "./custom_markup.js";
@@ -69,6 +69,7 @@ const METADATA_STORE = "metadata";
 const MIGRATION_KEY = "localStorageMigrationComplete";
 const LEGACY_STORAGE_KEY = "writedown.documents";
 const CUSTOMIZATION_KEY = "customizationSettings";
+const STARTER_MARKUP_PACKS_SEEDED_KEY = "starterMarkupPacksSeeded";
 const DEFAULT_CUSTOMIZATION = {
     theme: "paper",
     editorFontSize: 15,
@@ -90,6 +91,10 @@ const THEMES = [
     { id: "solar", name: "Solar", description: "Golden warmth and earthy contrast", colors: ["#fdf6e3", "#eee8d5", "#586e75", "#b58900"] },
     { id: "ocean", name: "Ocean", description: "Deep blue with bright highlights", colors: ["#0b1f33", "#123352", "#dff3ff", "#4cc9f0"] },
     { id: "rosewater", name: "Rosewater", description: "Soft blush with warm neutrals", colors: ["#fff1f2", "#fffaf7", "#43323a", "#e98c9a"] },
+    { id: "nord", name: "Nord", description: "Cool arctic blues and slate", colors: ["#2e3440", "#3b4252", "#eceff4", "#88c0d0"] },
+    { id: "gruvbox", name: "Gruvbox", description: "Warm paper and autumn colors", colors: ["#282828", "#3c3836", "#ebdbb2", "#fabd2f"] },
+    { id: "mint", name: "Mint", description: "Fresh, bright, and minimal", colors: ["#e8f7f1", "#f7fffb", "#20463a", "#43b98b"] },
+    { id: "cobalt", name: "Cobalt", description: "Inky blue with electric accents", colors: ["#101b38", "#1a2c55", "#e7efff", "#75a7ff"] },
     { id: "custom", name: "Custom", description: "Your colors, your workspace", colors: ["#f5f6f2", "#ffffff", "#1f2933", "#b9ef66"] }
 ];
 const LANGUAGES = ["HTML", "Markdown", "Dobbm Markup", "Plain"];
@@ -108,6 +113,16 @@ const CUSTOM_MARKUP_PREVIEW_STYLES = `<style>
     .wd-note, .wd-warning { margin: 1em 0; padding: 1em 1.1em; border: 1px solid #d5d9df; border-left: 5px solid #78a84d; border-radius: 6px; background: #f5f8ef; }
     .wd-note strong, .wd-warning strong { display: block; margin-bottom: .35em; }
     .wd-warning { border-left-color: #d99843; background: #fff8e9; }
+    .wd-term, .wd-example, .wd-decision, .wd-action, .wd-risk, .wd-character, .wd-draft-note, .wd-summary { margin: 1em 0; padding: 1em; border: 1px solid #d5d9df; border-radius: 6px; background: #f7f8fa; }
+    .wd-term strong, .wd-example strong, .wd-decision strong, .wd-action strong, .wd-risk strong, .wd-character strong, .wd-draft-note strong, .wd-summary strong { display: block; margin-bottom: .4em; }
+    .wd-flashcard { margin: 1em 0; padding: .8em 1em; border: 1px solid #d5d9df; border-radius: 6px; background: #f4f7ff; }
+    .wd-flashcard summary { font-weight: 700; cursor: pointer; }
+    .wd-formula { margin: 1em 0; padding: 1em; border-radius: 6px; background: #f4f7ff; font-family: ui-monospace, monospace; }
+    .wd-formula figcaption, .wd-caption figcaption, .wd-pullquote cite, .wd-dialogue cite { display: block; margin-top: .5em; color: #667085; font-size: .85em; }
+    .wd-agenda, .wd-scene, .wd-caption { margin: 1em 0; padding: 1em; border-left: 4px solid #9bc6ff; background: #f5f8fc; }
+    .wd-scene-label { margin-top: 0; color: #667085; font-size: .78em; font-weight: 700; text-transform: uppercase; }
+    .wd-dialogue, .wd-pullquote { margin: 1em 0; padding: .7em 1em; border-left: 3px solid #9bc6ff; color: #344054; }
+    .wd-lede { font-size: 1.2em; font-weight: 600; }
     blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #9bc6ff; color: #667085; }
 </style>`;
 const configuredApiUrl = document.querySelector('meta[name="writedown-api"]')?.content.trim() || "";
@@ -439,12 +454,15 @@ async function loadCustomMarkupPacks() {
     const storedPacks = await requestResult(
         transaction.objectStore(METADATA_STORE).get(MARKUP_PACKS_KEY)
     );
+    const seedMarker = await requestResult(
+        transaction.objectStore(METADATA_STORE).get(STARTER_MARKUP_PACKS_SEEDED_KEY)
+    );
     await complete;
 
     if (!storedPacks) {
-        const starter = validateRulePack(createStarterRulePack());
-        await saveCustomMarkupPacks([starter]);
-        return [starter];
+        const starterPacks = createStarterRulePacks().map(validateRulePack);
+        await saveCustomMarkupPacks(starterPacks);
+        return starterPacks;
     }
 
     if (
@@ -459,7 +477,31 @@ async function loadCustomMarkupPacks() {
     if (ids.size !== packs.length) {
         throw new Error("Saved custom markup packs contain duplicate IDs.");
     }
+
+    if (seedMarker?.value !== true) {
+        const additionalPacks = createStarterRulePacks()
+            .filter((starterPack) => !ids.has(starterPack.id))
+            .slice(0, Math.max(0, 50 - packs.length))
+            .map(validateRulePack);
+        if (additionalPacks.length > 0) {
+            const seededPacks = [...packs, ...additionalPacks];
+            await saveCustomMarkupPacks(seededPacks);
+            return seededPacks;
+        }
+        await markStarterMarkupPacksSeeded();
+    }
+
     return packs;
+}
+
+async function markStarterMarkupPacksSeeded() {
+    const transaction = database.transaction(METADATA_STORE, "readwrite");
+    const complete = transactionComplete(transaction);
+    transaction.objectStore(METADATA_STORE).put({
+        key: STARTER_MARKUP_PACKS_SEEDED_KEY,
+        value: true
+    });
+    await complete;
 }
 
 async function saveCustomMarkupPacks(packs) {
@@ -474,9 +516,14 @@ async function saveCustomMarkupPacks(packs) {
 
     const transaction = database.transaction(METADATA_STORE, "readwrite");
     const complete = transactionComplete(transaction);
-    transaction.objectStore(METADATA_STORE).put({
+    const metadataStore = transaction.objectStore(METADATA_STORE);
+    metadataStore.put({
         key: MARKUP_PACKS_KEY,
         value: validatedPacks
+    });
+    metadataStore.put({
+        key: STARTER_MARKUP_PACKS_SEEDED_KEY,
+        value: true
     });
     await complete;
     customMarkupPacks = validatedPacks;
