@@ -13,8 +13,17 @@
         <header class="toolbar">
             <button id="back-to-menu" class="back-button" type="button" hidden>← Documents</button>
             <h1>WriteDown</h1>
-            <button id="open-syntax-studio" class="secondary-button" type="button" disabled>Syntax Studio</button>
-            <button id="open-customize" class="secondary-button" type="button" disabled>Customize</button>
+            <nav class="toolbar-actions" aria-label="Workspace tools">
+                <button id="open-syntax-studio" class="secondary-button" type="button" disabled>
+                    <span aria-hidden="true">⌘</span> Syntax Studio
+                </button>
+                <button id="open-customize" class="secondary-button" type="button" disabled>
+                    <span aria-hidden="true">◐</span> Customize
+                </button>
+                <button id="start-tour" class="tour-button secondary-button" type="button" aria-label="Show a quick tour">
+                    <span aria-hidden="true">?</span> Tour
+                </button>
+            </nav>
             <div id="editor-controls" class="controls" hidden>
                 <label for="language-select">Language</label>
                 <select id="language-select" name="language">
@@ -34,7 +43,7 @@
                     <p>Choose a document or start writing something new.</p>
                 </div>
                 <div class="menu-actions">
-                    <button id="new-document" type="button">New document</button>
+                    <button id="new-document" type="button"><span aria-hidden="true">+</span> New document</button>
                 </div>
             </div>
             <div class="document-tools">
@@ -56,11 +65,11 @@
                 <p id="document-count" class="document-count" aria-live="polite"></p>
             </div>
             <div id="document-list" class="document-list" aria-live="polite"></div>
-            <section class="cloud-section">
-                <div class="cloud-heading">
-                    <h2>Cloud documents</h2>
+            <details id="cloud-section" class="cloud-section">
+                <summary class="cloud-heading">
+                    <span>Cloud documents</span>
                     <button id="refresh-cloud" class="secondary-button" type="button">Refresh</button>
-                </div>
+                </summary>
                 <p id="cloud-summary" class="cloud-summary" role="status" aria-live="polite">
                     Cloud storage is not configured.
                 </p>
@@ -79,7 +88,7 @@
                     <button id="cloud-logout" class="secondary-button" type="button">Log out</button>
                 </div>
                 <div id="cloud-document-list" class="document-cards" aria-live="polite"></div>
-            </section>
+            </details>
         </main>
 
         <main id="editor-view" class="editor-view" hidden>
@@ -267,6 +276,21 @@ Change the rule template and watch the preview.
         </div>
     </dialog>
 
-    <script src="src/transformer.js" type="module"></script>
+    <div id="app-tour" class="app-tour" hidden>
+        <div id="tour-backdrop" class="tour-backdrop"></div>
+        <div id="tour-highlight" class="tour-highlight" aria-hidden="true"></div>
+        <aside id="tour-tooltip" class="tour-tooltip" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+            <p id="tour-step-label" class="tour-step-label">Quick tour</p>
+            <h2 id="tour-title"></h2>
+            <p id="tour-description"></p>
+            <div class="tour-actions">
+                <button id="tour-skip" class="secondary-button" type="button">Skip</button>
+                <span id="tour-progress" class="tour-progress"></span>
+                <button id="tour-next" type="button">Next</button>
+            </div>
+        </aside>
+    </div>
+
+    <script src="src/transformer.js?v=5" type="module"></script>
 </body>
 </html>

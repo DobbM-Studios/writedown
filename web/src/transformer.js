@@ -61,6 +61,16 @@ const editorSplitValue = document.getElementById("editor-split-value");
 const previewWidthSelect = document.getElementById("preview-width");
 const customizeStatus = document.getElementById("customize-status");
 const customizeTabs = [...document.querySelectorAll(".customize-tab")];
+const appTour = document.getElementById("app-tour");
+const tourHighlight = document.getElementById("tour-highlight");
+const tourTooltip = document.getElementById("tour-tooltip");
+const tourTitle = document.getElementById("tour-title");
+const tourDescription = document.getElementById("tour-description");
+const tourStepLabel = document.getElementById("tour-step-label");
+const tourProgress = document.getElementById("tour-progress");
+const tourNext = document.getElementById("tour-next");
+const tourSkip = document.getElementById("tour-skip");
+const startTourButton = document.getElementById("start-tour");
 
 const DATABASE_NAME = "writedown";
 const DATABASE_VERSION = 1;
@@ -70,6 +80,7 @@ const MIGRATION_KEY = "localStorageMigrationComplete";
 const LEGACY_STORAGE_KEY = "writedown.documents";
 const CUSTOMIZATION_KEY = "customizationSettings";
 const STARTER_MARKUP_PACKS_SEEDED_KEY = "starterMarkupPacksSeeded";
+const TOUR_SEEN_KEY = "writedown.tourSeen";
 const DEFAULT_CUSTOMIZATION = {
     theme: "paper",
     editorFontSize: 15,
@@ -941,43 +952,27 @@ function renderMenu() {
         return;
     }
 
-    LOCAL_LANGUAGES.forEach((language) => {
-        const languageDocuments = matchingDocuments.filter((doc) => doc.language === language);
-        if (languageDocuments.length === 0) {
-            return;
-        }
+    const cards = document.createElement("div");
+    cards.className = "document-cards";
+    matchingDocuments.forEach((doc) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "document-card";
+        card.style.setProperty("--language-color", LANGUAGE_COLORS[doc.language]);
+        card.addEventListener("click", () => openDocument(doc.id));
 
-        const group = document.createElement("section");
-        group.className = "document-group";
+        const title = document.createElement("span");
+        title.className = "document-card-title";
+        title.textContent = doc.title;
+        card.append(title);
 
-        const heading = document.createElement("h3");
-        heading.textContent = language;
-        group.append(heading);
-
-        const cards = document.createElement("div");
-        cards.className = "document-cards";
-        languageDocuments.forEach((doc) => {
-            const card = document.createElement("button");
-            card.type = "button";
-            card.className = "document-card";
-            card.style.setProperty("--language-color", LANGUAGE_COLORS[language]);
-            card.addEventListener("click", () => openDocument(doc.id));
-
-            const title = document.createElement("span");
-            title.className = "document-card-title";
-            title.textContent = doc.title;
-            card.append(title);
-
-            const label = document.createElement("span");
-            label.className = "language-label";
-            label.textContent = language;
-            card.append(label);
-            cards.append(card);
-        });
-
-        group.append(cards);
-        documentList.append(group);
+        const label = document.createElement("span");
+        label.className = "language-label";
+        label.textContent = doc.language;
+        card.append(label);
+        cards.append(card);
     });
+    documentList.append(cards);
 }
 
 function updateQuotaLabels() {
@@ -1044,6 +1039,7 @@ async function authenticateCloudAccount(action) {
         cloudPasswordInput.value = "";
         updateCloudAuthUI();
         await refreshCloudDocuments();
+        window.setTimeout(() => startTour(), 700);
     } catch (error) {
         console.error(`Could not ${action} to cloud storage:`, error);
         cloudSummary.textContent = error instanceof TypeError
@@ -1327,29 +1323,80 @@ function closeDocument() {
     renderMenu();
 }
 
+function escapePreviewText(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#39;"
+    })[character]);
+}
+
+let previewRefreshId = 0;
+
+function replacePreviewDocument(documentHTML) {
+    if (previewRefreshId) {
+        cancelAnimationFrame(previewRefreshId);
+    }
+    previewRefreshId = requestAnimationFrame(() => {
+        result.srcdoc = documentHTML;
+        previewRefreshId = 0;
+    });
+}
+
+function setPreviewDocument(bodyHTML) {
+    replacePreviewDocument(`<!doctype html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        html, body { min-height: 100%; }
+        body {
+            margin: 0;
+            padding: 18px;
+            color: #1f2933;
+            font: 16px/1.55 Inter, "Segoe UI", Arial, sans-serif;
+            background: #ffffff;
+            overflow-wrap: anywhere;
+        }
+        img, table { max-width: 100%; }
+        table { border-collapse: collapse; }
+        pre { white-space: pre-wrap; }
+    </style>
+</head>
+<body>${bodyHTML}</body>
+</html>`);
+}
+
 export function fromPLAIN(t) {
-    result.srcdoc = "<pre>" + t + "</pre>";
+    setPreviewDocument(`<pre>${escapePreviewText(t)}</pre>`);
 }
 
 export function fromMARKDOWN(t) {
-    result.srcdoc = markdownToHTML(t);   
+    setPreviewDocument(markdownToHTML(t));
 }
 
 export function fromHTML(t) {
-    result.srcdoc = t;
+    if (/^\s*(<!doctype html|<html[\s>])/i.test(t)) {
+        replacePreviewDocument(t);
+    } else {
+        setPreviewDocument(t);
+    }
 }
 
 export function fromDOBBMML(t) {
-    result.srcdoc = dmlToHTML(t);   
+    setPreviewDocument(dmlToHTML(t));
 }
 
 function fromCustomMarkup(text, packId) {
     const pack = findCustomMarkupPack(packId);
     if (!pack) {
-        result.srcdoc = "<p>Select or create a custom markup rule pack in Syntax Studio.</p>";
+        setPreviewDocument("<p>Select or create a custom markup rule pack in Syntax Studio.</p>");
         return;
     }
-    result.srcdoc = CUSTOM_MARKUP_PREVIEW_STYLES + renderCustomMarkup(text, pack.rules);
+    setPreviewDocument(CUSTOM_MARKUP_PREVIEW_STYLES + renderCustomMarkup(text, pack.rules));
 }
 
 function update() {
@@ -1401,6 +1448,7 @@ customMarkupPackSelect.addEventListener("change", update);
 titleInput.addEventListener("input", update);
 cloudSaveButton.addEventListener("click", saveActiveDocumentToCloud);
 refreshCloudButton.addEventListener("click", refreshCloudDocuments);
+refreshCloudButton.addEventListener("click", (event) => event.stopPropagation());
 cloudLogin.addEventListener("click", () => authenticateCloudAccount("login"));
 cloudRegister.addEventListener("click", () => authenticateCloudAccount("register"));
 cloudLogout.addEventListener("click", logoutCloudAccount);
@@ -1480,6 +1528,134 @@ customizePanel.addEventListener("click", (event) => {
 syntaxStudio.addEventListener("click", (event) => {
     if (event.target === syntaxStudio) {
         syntaxStudio.close();
+    }
+});
+
+let currentTourStep = 0;
+let activeTourSteps = [];
+
+function getTourSteps() {
+    if (!editorView.hidden) {
+        return [
+            {
+                target: "#document-title",
+                title: "Name your document",
+                description: "Give it a clear title. It saves automatically in this browser."
+            },
+            {
+                target: "#language-select",
+                title: "Choose a format",
+                description: "Switch between HTML, Markdown, Dobbm Markup, plain text, and custom markup."
+            },
+            {
+                target: ".editor-layout",
+                title: "Write and preview",
+                description: "Write on the left and see the rendered result update on the right."
+            }
+        ];
+    }
+
+    return [
+        {
+            target: "#new-document",
+            title: "Start a document",
+            description: "Create a new blank document and begin writing."
+        },
+        {
+            target: "#document-search",
+            title: "Find it quickly",
+            description: "Search by title or filter the list by format."
+        },
+        {
+            target: "#open-customize",
+            title: "Make it yours",
+            description: "Choose a theme or adjust the editor and preview."
+        }
+    ];
+}
+
+function positionTourStep() {
+    const step = activeTourSteps[currentTourStep];
+    if (!step) {
+        return;
+    }
+
+    const target = document.querySelector(step.target);
+    if (!target) {
+        return;
+    }
+
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    const rect = target.getBoundingClientRect();
+    const padding = 7;
+    tourHighlight.style.left = `${Math.max(8, rect.left - padding)}px`;
+    tourHighlight.style.top = `${Math.max(8, rect.top - padding)}px`;
+    tourHighlight.style.width = `${rect.width + padding * 2}px`;
+    tourHighlight.style.height = `${rect.height + padding * 2}px`;
+
+    tourTitle.textContent = step.title;
+    tourDescription.textContent = step.description;
+    tourStepLabel.textContent = "Quick tour";
+    tourProgress.textContent = `${currentTourStep + 1} / ${activeTourSteps.length}`;
+    tourNext.textContent = currentTourStep === activeTourSteps.length - 1 ? "Done" : "Next";
+
+    const tooltipWidth = tourTooltip.offsetWidth || 330;
+    const tooltipHeight = tourTooltip.offsetHeight || 180;
+    let left = rect.left;
+    let top = rect.bottom + 18;
+
+    if (top + tooltipHeight > window.innerHeight - 12) {
+        top = rect.top - tooltipHeight - 18;
+    }
+    if (left + tooltipWidth > window.innerWidth - 12) {
+        left = window.innerWidth - tooltipWidth - 12;
+    }
+    left = Math.max(12, left);
+    top = Math.max(12, top);
+
+    tourTooltip.style.left = `${left}px`;
+    tourTooltip.style.top = `${top}px`;
+}
+
+function startTour(force = false) {
+    if (!force) {
+        try {
+            if (localStorage.getItem(TOUR_SEEN_KEY) === "true") {
+                return;
+            }
+        } catch (error) {
+            console.error("Could not read the tour preference:", error);
+        }
+    }
+
+    activeTourSteps = getTourSteps();
+    currentTourStep = 0;
+    appTour.hidden = false;
+    positionTourStep();
+}
+
+function closeTour() {
+    appTour.hidden = true;
+    try {
+        localStorage.setItem(TOUR_SEEN_KEY, "true");
+    } catch (error) {
+        console.error("Could not save the tour preference:", error);
+    }
+}
+
+startTourButton.addEventListener("click", () => startTour(true));
+tourSkip.addEventListener("click", closeTour);
+tourNext.addEventListener("click", () => {
+    if (currentTourStep === activeTourSteps.length - 1) {
+        closeTour();
+        return;
+    }
+    currentTourStep += 1;
+    positionTourStep();
+});
+window.addEventListener("resize", () => {
+    if (!appTour.hidden) {
+        positionTourStep();
     }
 });
 
