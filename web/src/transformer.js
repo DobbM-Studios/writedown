@@ -18,7 +18,15 @@ const customMarkupPackControl = document.getElementById("custom-markup-pack-cont
 const customMarkupPackSelect = document.getElementById("custom-markup-pack");
 const documentSearch = document.getElementById("document-search");
 const documentFilter = document.getElementById("document-filter");
+const documentSort = document.getElementById("document-sort");
 const documentCount = document.getElementById("document-count");
+const documentViewGrid = document.getElementById("document-view-grid");
+const documentViewList = document.getElementById("document-view-list");
+const copyDocumentButton = document.getElementById("copy-document");
+const downloadDocumentButton = document.getElementById("download-document");
+const focusPreviewButton = document.getElementById("focus-preview");
+const wordCount = document.getElementById("word-count");
+const characterCount = document.getElementById("character-count");
 const statusMessage = document.getElementById("app-status");
 const backButton = document.getElementById("back-to-menu");
 const newDocumentButton = document.getElementById("new-document");
@@ -156,6 +164,7 @@ let saveQueue = Promise.resolve();
 let cloudQuotaInfo = null;
 let cloudSession = loadCloudSession();
 let cloudAccessToken = cloudSession?.token || "";
+let documentView = "grid";
 
 function showStatus(message) {
     statusMessage.textContent = message;
@@ -220,7 +229,10 @@ function validateDocuments(value) {
         ) {
             throw new Error("A saved document has an invalid format.");
         }
-        return doc;
+        return {
+            ...doc,
+            updatedAt: typeof doc.updatedAt === "number" ? doc.updatedAt : 0
+        };
     });
 }
 
@@ -940,6 +952,15 @@ function renderMenu() {
         (selectedLanguage === "all" || doc.language === selectedLanguage) &&
         doc.title.toLocaleLowerCase().includes(query)
     );
+    matchingDocuments.sort((left, right) => {
+        if (documentSort.value === "title") {
+            return left.title.localeCompare(right.title);
+        }
+        if (documentSort.value === "format") {
+            return left.language.localeCompare(right.language) || left.title.localeCompare(right.title);
+        }
+        return (right.updatedAt || 0) - (left.updatedAt || 0);
+    });
 
     documentCount.textContent =
         `${matchingDocuments.length} ${matchingDocuments.length === 1 ? "document" : "documents"}`;
@@ -953,23 +974,51 @@ function renderMenu() {
     }
 
     const cards = document.createElement("div");
-    cards.className = "document-cards";
+    cards.className = `document-cards ${documentView === "list" ? "document-cards-list" : ""}`;
     matchingDocuments.forEach((doc) => {
-        const card = document.createElement("button");
-        card.type = "button";
+        const card = document.createElement("article");
         card.className = "document-card";
         card.style.setProperty("--language-color", LANGUAGE_COLORS[doc.language]);
-        card.addEventListener("click", () => openDocument(doc.id));
 
-        const title = document.createElement("span");
+        const openButton = document.createElement("button");
+        openButton.type = "button";
+        openButton.className = "document-open-button";
+        openButton.addEventListener("click", () => openDocument(doc.id));
+
+        const title = document.createElement("strong");
         title.className = "document-card-title";
         title.textContent = doc.title;
-        card.append(title);
+        openButton.append(title);
 
         const label = document.createElement("span");
         label.className = "language-label";
         label.textContent = doc.language;
-        card.append(label);
+        openButton.append(label);
+        card.append(openButton);
+
+        const actions = document.createElement("div");
+        actions.className = "document-card-actions";
+
+        const duplicateButton = document.createElement("button");
+        duplicateButton.type = "button";
+        duplicateButton.className = "card-action";
+        duplicateButton.textContent = "Duplicate";
+        duplicateButton.addEventListener("click", () => duplicateDocument(doc.id));
+
+        const downloadButton = document.createElement("button");
+        downloadButton.type = "button";
+        downloadButton.className = "card-action";
+        downloadButton.textContent = "Export";
+        downloadButton.addEventListener("click", () => downloadDocument(doc));
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.className = "card-action card-action-danger";
+        deleteButton.textContent = "Delete";
+        deleteButton.addEventListener("click", () => deleteDocument(doc.id));
+
+        actions.append(duplicateButton, downloadButton, deleteButton);
+        card.append(actions);
         cards.append(card);
     });
     documentList.append(cards);
@@ -1303,7 +1352,8 @@ function createDocument() {
         title: DEFAULT_TITLE,
         language: lang.value || "HTML",
         content: "",
-        rulePackId: customMarkupPacks[0]?.id || ""
+        rulePackId: customMarkupPacks[0]?.id || "",
+        updatedAt: Date.now()
     };
     writeDocument(doc).then(() => {
         documents.unshift(doc);
@@ -1312,6 +1362,93 @@ function createDocument() {
         console.error("Could not create document:", error);
         showStatus("The document could not be created. Check available browser storage.");
     });
+}
+
+async function duplicateDocument(id) {
+    const source = documents.find((doc) => doc.id === id);
+    if (!source) {
+        showStatus("That document could not be found.");
+        return;
+    }
+
+    const copy = {
+        ...source,
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+        title: `${source.title} (copy)`.slice(0, 120),
+        updatedAt: Date.now()
+    };
+    try {
+        await writeDocument(copy);
+        documents.unshift(copy);
+        renderMenu();
+        showStatus("Document duplicated.");
+    } catch (error) {
+        console.error("Could not duplicate document:", error);
+        showStatus("The document could not be duplicated.");
+    }
+}
+
+async function deleteDocument(id) {
+    const source = documents.find((doc) => doc.id === id);
+    if (!source || !window.confirm(`Delete "${source.title}"? This cannot be undone.`)) {
+        return;
+    }
+
+    try {
+        const transaction = database.transaction(DOCUMENT_STORE, "readwrite");
+        const complete = transactionComplete(transaction);
+        transaction.objectStore(DOCUMENT_STORE).delete(id);
+        await complete;
+        documents = documents.filter((doc) => doc.id !== id);
+        renderMenu();
+        showStatus("Document deleted.");
+    } catch (error) {
+        console.error("Could not delete document:", error);
+        showStatus("The document could not be deleted.");
+    }
+}
+
+function getDownloadExtension(language) {
+    return {
+        HTML: "html",
+        Markdown: "md",
+        "Dobbm Markup": "dml",
+        Plain: "txt",
+        "Custom Markup": "wdml"
+    }[language] || "txt";
+}
+
+function downloadDocument(doc = documents.find((item) => item.id === activeDocumentId)) {
+    if (!doc) {
+        return;
+    }
+    const blob = new Blob([doc.content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeTitle = (doc.title || DEFAULT_TITLE).replace(/[<>:"/\\|?*\x00-\x1F]/g, "-");
+    link.href = url;
+    link.download = `${safeTitle}.${getDownloadExtension(doc.language)}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showStatus("Document downloaded.");
+}
+
+async function copyDocument() {
+    const activeDocument = documents.find((doc) => doc.id === activeDocumentId);
+    if (!activeDocument) {
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(activeDocument.content);
+        showStatus("Document copied to the clipboard.");
+    } catch (error) {
+        input.select();
+        const copied = document.execCommand("copy");
+        input.setSelectionRange(input.selectionStart, input.selectionStart);
+        showStatus(copied ? "Document copied to the clipboard." : "The clipboard is unavailable.");
+    }
 }
 
 function closeDocument() {
@@ -1401,6 +1538,10 @@ function fromCustomMarkup(text, packId) {
 
 function update() {
     const val = input.value;
+    const trimmedText = val.trim();
+    const words = trimmedText ? trimmedText.split(/\s+/).length : 0;
+    wordCount.textContent = `${words} ${words === 1 ? "word" : "words"}`;
+    characterCount.textContent = `${val.length} ${val.length === 1 ? "character" : "characters"}`;
 
     switch (lang.value) {
         case "Markdown":
@@ -1425,6 +1566,7 @@ function update() {
         activeDocument.content = val;
         activeDocument.language = lang.value;
         activeDocument.title = titleInput.value.trim() || DEFAULT_TITLE;
+        activeDocument.updatedAt = Date.now();
         if (lang.value === "Custom Markup") {
             activeDocument.rulePackId = customMarkupPackSelect.value;
         }
@@ -1438,6 +1580,19 @@ openSyntaxStudioButton.addEventListener("click", openSyntaxStudio);
 closeSyntaxStudioButton.addEventListener("click", () => syntaxStudio.close());
 documentSearch.addEventListener("input", renderMenu);
 documentFilter.addEventListener("change", renderMenu);
+documentSort.addEventListener("change", renderMenu);
+documentViewGrid.addEventListener("click", () => {
+    documentView = "grid";
+    documentViewGrid.setAttribute("aria-pressed", "true");
+    documentViewList.setAttribute("aria-pressed", "false");
+    renderMenu();
+});
+documentViewList.addEventListener("click", () => {
+    documentView = "list";
+    documentViewGrid.setAttribute("aria-pressed", "false");
+    documentViewList.setAttribute("aria-pressed", "true");
+    renderMenu();
+});
 backButton.addEventListener("click", closeDocument);
 input.addEventListener("input", update);
 lang.addEventListener("change", () => {
@@ -1446,6 +1601,13 @@ lang.addEventListener("change", () => {
 });
 customMarkupPackSelect.addEventListener("change", update);
 titleInput.addEventListener("input", update);
+copyDocumentButton.addEventListener("click", copyDocument);
+downloadDocumentButton.addEventListener("click", () => downloadDocument());
+focusPreviewButton.addEventListener("click", () => {
+    const focused = editorView.classList.toggle("preview-focused");
+    focusPreviewButton.textContent = focused ? "Show editor" : "Focus preview";
+    focusPreviewButton.setAttribute("aria-pressed", String(focused));
+});
 cloudSaveButton.addEventListener("click", saveActiveDocumentToCloud);
 refreshCloudButton.addEventListener("click", refreshCloudDocuments);
 refreshCloudButton.addEventListener("click", (event) => event.stopPropagation());
@@ -1460,6 +1622,35 @@ titleInput.addEventListener("blur", () => {
     if (titleInput.value.trim() === "") {
         titleInput.value = DEFAULT_TITLE;
         update();
+    }
+});
+
+document.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey)) {
+        if (event.key === "Escape" && editorView.classList.contains("preview-focused")) {
+            editorView.classList.remove("preview-focused");
+            focusPreviewButton.textContent = "Focus preview";
+            focusPreviewButton.setAttribute("aria-pressed", "false");
+        }
+        return;
+    }
+
+    if (event.key.toLocaleLowerCase() === "n") {
+        event.preventDefault();
+        createDocument();
+    } else if (event.key.toLocaleLowerCase() === "s") {
+        event.preventDefault();
+        const activeDocument = documents.find((doc) => doc.id === activeDocumentId);
+        if (activeDocument) {
+            saveDocument(activeDocument);
+            showStatus("Document saved in this browser.");
+        }
+    } else if (event.key.toLocaleLowerCase() === "p" && !event.shiftKey) {
+        event.preventDefault();
+        window.print();
+    } else if (event.key.toLocaleLowerCase() === "e") {
+        event.preventDefault();
+        downloadDocument();
     }
 });
 

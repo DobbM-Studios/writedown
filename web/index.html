@@ -62,6 +62,18 @@
                         <option value="Custom Markup">Custom Markup</option>
                     </select>
                 </label>
+                <label class="sort-control" for="document-sort">
+                    <span class="visually-hidden">Sort documents</span>
+                    <select id="document-sort" name="document-sort">
+                        <option value="updated">Recently updated</option>
+                        <option value="title">Title A-Z</option>
+                        <option value="format">Format</option>
+                    </select>
+                </label>
+                <div class="view-switch" aria-label="Document view">
+                    <button id="document-view-grid" class="view-button" type="button" aria-label="Grid view" aria-pressed="true">▦</button>
+                    <button id="document-view-list" class="view-button" type="button" aria-label="List view" aria-pressed="false">☰</button>
+                </div>
                 <p id="document-count" class="document-count" aria-live="polite"></p>
             </div>
             <div id="document-list" class="document-list" aria-live="polite"></div>
@@ -96,6 +108,15 @@
                 Document title
                 <input id="document-title" type="text" maxlength="120" autocomplete="off">
             </label>
+            <div class="editor-toolbar" aria-label="Editor actions">
+                <button id="copy-document" class="secondary-button" type="button" title="Copy document (Ctrl/Cmd+C)">Copy</button>
+                <button id="download-document" class="secondary-button" type="button" title="Download document">Download</button>
+                <button id="focus-preview" class="secondary-button" type="button" title="Toggle preview focus">Focus preview</button>
+                <div class="document-stats" aria-live="polite">
+                    <span id="word-count">0 words</span>
+                    <span id="character-count">0 characters</span>
+                </div>
+            </div>
             <label id="custom-markup-pack-control" class="custom-markup-pack-control" for="custom-markup-pack" hidden>
                 Custom rules
                 <select id="custom-markup-pack" name="custom-markup-pack"></select>
